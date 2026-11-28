@@ -23,8 +23,13 @@ export async function GET(req: Request, context: { params: Promise<{ chatId: str
                 status: 401
             })
         }
+        const processing = { "status": chat.status, "error": chat.error, "attempts": chat.attempts };
+        // the chat page polls with ?fields=status while a PDF is processed; skip the messages
+        if (new URL(req.url).searchParams.get("fields") === "status") {
+            return Response.json({ processing, "status": "success" }, { status: 200 });
+        }
         const _messages = await db.select().from(messages).where(eq(messages.chatId, chatId)).orderBy(asc(messages.id));
-        return Response.json({ "messages": _messages, "file_key": chat.file_key, "processing": { "status": chat.status, "error": chat.error, "attempts": chat.attempts }, "status": "success" }, {
+        return Response.json({ "messages": _messages, "file_key": chat.file_key, processing, "status": "success" }, {
             status: 200
         })
     } catch (err) {

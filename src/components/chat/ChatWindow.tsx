@@ -32,25 +32,36 @@ const ChatWindow = ({ chatId }: Props) => {
   const showError = useCallback((message: string) => toast(message), []);
   const { messages, setMessages, input, setInput, isLoading, send } = useChatStream(chatId, showError);
 
-  // chat details; polled while the PDF is still being processed
-  const { data, isPending, isError } = useQuery({
+  // chat details; polled while the PDF is still being processed. After the first
+  // load only the status is fetched: messages are kept locally by useChatStream.
+  const { data, isPending, isError, isFetchedAfterMount } = useQuery({
     queryKey: ['chat', chatId],
-    queryFn: async () => (await axios.get<ChatDetails>(`/api/chat/${chatId}`)).data,
+    queryFn: async () => {
+      const prev = queryClient.getQueryData<ChatDetails>(['chat', chatId]);
+      // no one can chat before the PDF is ready, so while it's processing the
+      // messages can't have changed
+      if (prev && (prev.processing.status === 'pending' || prev.processing.status === 'processing')) {
+        const { data } = await axios.get<Pick<ChatDetails, 'processing'>>(`/api/chat/${chatId}?fields=status`);
+        return { ...prev, processing: data.processing };
+      }
+      return (await axios.get<ChatDetails>(`/api/chat/${chatId}`)).data;
+    },
     refetchInterval: (query) => {
       const status = query.state.data?.processing.status;
       return status === 'pending' || status === 'processing' ? POLL_MS : false;
     },
   });
 
-  // load saved messages once per chat
+  // load saved messages once per chat, from a fresh fetch rather than a cached
+  // copy from an earlier visit (which may be missing newer messages)
   const loadedFor = useRef<string | null>(null);
   useEffect(() => {
-    if (!data || loadedFor.current === chatId) return;
+    if (!data || !isFetchedAfterMount || loadedFor.current === chatId) return;
     loadedFor.current = chatId;
     const saved: Message[] = data.messages.map((m) => ({ id: String(m.id), role: m.role, content: m.content }));
     setMessages(saved.length ? saved : initialMessagesTemplate);
     setPdfKey(data.file_key);
-  }, [data, chatId, setMessages, setPdfKey]);
+  }, [data, isFetchedAfterMount, chatId, setMessages, setPdfKey]);
 
   useEffect(() => {
     if (isError) {
