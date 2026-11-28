@@ -166,6 +166,11 @@ describe.skipIf(!BASE)("chat2pdf end to end", () => {
             (d) => d.messages.length >= 2,
         );
         expect(saved.messages.map((m: { role: string }) => m.role)).toEqual(["user", "assistant"]);
+
+        // the status-only form used for polling leaves the messages out
+        const status = await (await owner.get(`/api/chat/${chatId}?fields=status`)).json();
+        expect(status.processing.status).toBe("ready");
+        expect(status.messages).toBeUndefined();
     });
 
     it("records OpenAI usage for the upload and the answer", async () => {
