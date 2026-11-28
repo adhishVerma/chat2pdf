@@ -47,6 +47,10 @@ END $$;
 CREATE INDEX IF NOT EXISTS chats_queue_idx ON chats (status, next_attempt_at);
 -- a name the user gave the chat; the sidebar falls back to pdf_name
 ALTER TABLE chats ADD COLUMN IF NOT EXISTS title text;
+-- SHA-256 of the PDF (plus the chunker version), so a re-upload of the same
+-- file can copy existing chunks and embeddings instead of embedding again
+ALTER TABLE chats ADD COLUMN IF NOT EXISTS content_hash text;
+CREATE INDEX IF NOT EXISTS chats_content_hash_idx ON chats (content_hash) WHERE status = 'ready';
 
 CREATE TABLE IF NOT EXISTS messages (
     id         serial PRIMARY KEY,

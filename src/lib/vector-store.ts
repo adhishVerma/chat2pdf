@@ -1,6 +1,6 @@
 // Postgres + pgvector storage and hybrid search for PDF chunks. Chunks are scoped per chat.
 import "server-only";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { db, getPool } from "./db";
 import { documentChunks } from "./db/schema";
 import { embedTexts } from "./openai";
@@ -26,6 +26,20 @@ export async function storeChunks(chatId: number, chunks: Chunk[], usage?: Usage
         for (let i = 0; i < rows.length; i += 200) {
             await tx.insert(documentChunks).values(rows.slice(i, i + 200));
         }
+    });
+}
+
+// Copies another chat's chunks and embeddings into this chat, replacing any it
+// has. Used when the same PDF was already processed, so no OpenAI calls are needed.
+// Returns how many chunks were copied (0 if the source has none).
+export async function copyChunks(fromChatId: number, toChatId: number) {
+    return db.transaction(async (tx) => {
+        await tx.delete(documentChunks).where(eq(documentChunks.chatId, toChatId));
+        const res = await tx.execute(sql`
+            INSERT INTO document_chunks (chat_id, content, metadata, embedding)
+            SELECT ${toChatId}, content, metadata, embedding FROM document_chunks
+             WHERE chat_id = ${fromChatId} ORDER BY id`);
+        return res.rowCount ?? 0;
     });
 }
 
