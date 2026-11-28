@@ -55,6 +55,7 @@ export const chats = pgTable('chats', {
     attempts: integer('attempts').notNull().default(0),
     lockedAt: timestamp('locked_at'),
     nextAttemptAt: timestamp('next_attempt_at').notNull().defaultNow(),
+    contentHash: text('content_hash'),
 }, (table) => [
     index('chats_user_created_idx').on(table.userId, table.createdAt.desc()),
     index('chats_queue_idx').on(table.status, table.nextAttemptAt),

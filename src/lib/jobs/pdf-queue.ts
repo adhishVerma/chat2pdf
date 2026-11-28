@@ -29,9 +29,9 @@ export async function claimJob(): Promise<Job | null> {
 
 export async function runJob(job: Job) {
     try {
-        const { chunks } = await processPdf(job.id, job.file_key, job.user_id);
+        const { chunks, reused } = await processPdf(job.id, job.file_key, job.user_id);
         await db.update(chats).set({ status: "ready", lockedAt: null, error: null }).where(eq(chats.id, job.id));
-        console.log(`[pdf-queue] chat ${job.id}: ready (${chunks} chunks)`);
+        console.log(`[pdf-queue] chat ${job.id}: ready (${chunks} chunks${reused ? ", reused from an identical PDF" : ""})`);
     } catch (err: any) {
         const message = String(err?.message ?? err).slice(0, 500);
         // permanent errors (no text, not a PDF, missing file) fail at once
